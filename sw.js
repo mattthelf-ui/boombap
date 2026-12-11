@@ -1,5 +1,5 @@
-const VERSION = 'boombap-v5';
-const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+const VERSION = 'boombap-v6';
+const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './samples/ride-for-me.mp3', './samples/hip-hop-heaters.mp3', './samples/hustle-to-the-end.mp3'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });

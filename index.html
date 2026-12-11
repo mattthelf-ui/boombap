@@ -172,6 +172,12 @@
   @media (orientation:landscape) and (max-height:480px){
     .cpad{aspect-ratio:auto; height:64px; min-height:0;}
   }
+  /* vocal hook quick-load buttons */
+  .hook-row{display:grid; grid-template-columns:repeat(3,1fr); gap:6px;}
+  .hook-row .btn{padding:0 4px; font-size:13px; min-width:0; letter-spacing:0; white-space:nowrap;
+    background:#2a2433; border-color:#5a4a70; color:#d9c8f0;}
+  .hook-row .btn.sel{background:#9b6fd6; border-color:#c4a6ee; color:#140c1f;}
+  .hook-row .btn{font-size:12px; padding:0 2px;}
 </style>
 </head>
 <body>
@@ -217,6 +223,11 @@
       <button class="btn" id="smpDemo" type="button" title="Built-in demo loop">Demo Loop</button>
       <button class="btn x" id="smpClear" type="button" aria-label="Clear sample" hidden>×</button>
       <input type="file" id="smpFile" accept="audio/*" hidden>
+    </div>
+    <div class="hook-row" id="hookRow" aria-label="Vocal hook samples">
+      <button class="btn hook" type="button" data-src="samples/ride-for-me.mp3" data-title="Ride For Me">Ride For Me</button>
+      <button class="btn hook" type="button" data-src="samples/hip-hop-heaters.mp3" data-title="Hip Hop Heaters">Hip Hop Heaters</button>
+      <button class="btn hook" type="button" data-src="samples/hustle-to-the-end.mp3" data-title="Hustle To The End">Hustle To The End</button>
     </div>
     <div class="smp-msg" id="smpMsg">Upload audio, or tap Demo Loop (built-in) to try chopping.</div>
     <div class="chop-body" id="chopBody" hidden>
@@ -1077,6 +1088,7 @@ function clearSample(){
   sample.buf = null; sample.peaks = null; sample.last = null; sample.name = '';
   chopBody.hidden = true;
   document.getElementById('smpClear').hidden = true;
+  markHook(null);
   setMsg('Upload audio, or tap Demo Loop (built-in) to try chopping.');
 }
 
@@ -1110,7 +1122,7 @@ pitchEl.addEventListener('input', function(){
   document.getElementById('pitchVal').textContent = (sample.pitch > 0 ? '+' : '') + sample.pitch + ' st';
 });
 
-function loadBuffer(buf, name){
+function loadBuffer(buf, name, hookSrc){
   sample.buf = buf;
   sample.name = name;
   sample.peaks = buildPeaks(buf);
@@ -1120,6 +1132,7 @@ function loadBuffer(buf, name){
   addSampleTrack();
   setChops(sample.n);   // auto-slice evenly
   setMsg(name + ' · ' + buf.duration.toFixed(1) + 's');
+  markHook(hookSrc || null);
 }
 
 function decode(ab){
@@ -1144,6 +1157,32 @@ fileEl.addEventListener('change', function(){
   rd.readAsArrayBuffer(f);
 });
 document.getElementById('smpClear').addEventListener('click', clearSample);
+
+// built-in vocal hooks (quick-load buttons)
+function markHook(src){
+  document.querySelectorAll('#hookRow .hook').forEach(function(b){ b.classList.toggle('sel', !!src && b.getAttribute('data-src') === src); });
+}
+var hookSeq = 0;
+document.querySelectorAll('#hookRow .hook').forEach(function(b){
+  b.addEventListener('click', function(){
+    var c = ensureCtx();
+    var src = b.getAttribute('data-src'), title = b.getAttribute('data-title');
+    var seq = ++hookSeq;
+    setMsg('Loading ' + title + '…');
+    fetch(src).then(function(r){
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.arrayBuffer();
+    }).then(function(ab){
+      return decode(ab);
+    }).then(function(buf){
+      if (seq !== hookSeq) return;   // a newer hook was tapped meanwhile
+      loadBuffer(buf, title, src);
+    }).catch(function(){
+      if (seq !== hookSeq) return;
+      setMsg("Couldn't load " + title + ". Check your connection and try again.", true);
+    });
+  });
+});
 
 // built-in demo loop: 2 bars @ 90 BPM, dusty Rhodes + bass (Dm9 - G13 - Cmaj9 - A7b9)
 function renderDemo(){
