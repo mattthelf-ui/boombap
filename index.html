@@ -91,6 +91,35 @@
     .cell{height:40px;}
     .controls{grid-template-columns:1fr 1fr;}
   }
+  /* MPC pads */
+  .pads{display:grid; grid-template-columns:repeat(4,1fr); gap:8px; background:var(--panel);
+    border:1px solid #2c2f36; border-radius:12px; padding:10px;}
+  .pad{position:relative; aspect-ratio:1/1; min-height:76px; border-radius:10px; cursor:pointer;
+    border:1px solid #4a4e59; background:linear-gradient(160deg,#3a3e48,#262930);
+    box-shadow:0 4px 0 #0d0e10, inset 0 1px 0 rgba(255,255,255,.08);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation;}
+  .pad .pn{font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#c9c6bf;}
+  .pad .pk{font-size:10px; color:var(--muted); letter-spacing:.05em;}
+  .pad.hit{background:linear-gradient(160deg,#f5a04a,#d9761f); border-color:#ffc27a;
+    box-shadow:0 1px 0 #0d0e10, 0 0 18px rgba(232,134,44,.75), inset 0 1px 0 rgba(255,255,255,.25);
+    transform:translateY(3px);}
+  .pad.hit .pn,.pad.hit .pk{color:#1a1209;}
+  .preset{background:#3a2a1c; border-color:#8a5526; color:#f2c38a; padding:0 12px;}
+  .preset.sel{background:var(--on); border-color:#f2a256; color:#1a1209;}
+  .transport .btn{flex:0 0 auto;}
+  .transport{flex-wrap:nowrap;}
+  .presets{flex:1; display:grid; grid-template-columns:repeat(4,1fr); gap:6px;}
+  .presets .btn{padding:0 4px; font-size:13px; min-width:0;}
+  @media (orientation:landscape) and (max-height:480px){
+    .pad{aspect-ratio:auto; height:96px; min-height:0;}
+  }
+  @media (max-width:560px){
+    .transport{flex-wrap:wrap;}
+    .transport .play{width:100%;}
+    .presets{flex-basis:100%;}
+    .presets .btn{font-size:14px;}
+  }
 </style>
 </head>
 <body>
@@ -102,9 +131,12 @@
 
   <div class="panel transport">
     <button class="btn play" id="playBtn" aria-pressed="false">▶ Play</button>
-    <div class="spacer"></div>
-    <button class="btn boom" id="classicBtn">Classic Boom Bap</button>
+    <div class="presets">
+    <button class="btn preset" id="presetNy">NY Classic</button>
+    <button class="btn preset" id="presetHard">Hard Headnod</button>
+    <button class="btn preset" id="presetDusty">Dusty Swing</button>
     <button class="btn clear" id="clearBtn">Clear</button>
+    </div>
   </div>
 
   <div class="controls">
@@ -123,6 +155,8 @@
       </div>
     </div>
   </div>
+
+  <div class="pads" id="pads" aria-label="Drum pads"></div>
 
   <div class="panel">
     <div class="grid" id="grid">
@@ -335,6 +369,43 @@ function trigger(voice, t){
   else if (voice === 'open') openHat(t);
 }
 
+// ---------------- MPC pads ----------------
+var padsEl = document.getElementById('pads');
+var pads = {};
+var PAD_KEYS = [['1','a'], ['2','s'], ['3','d'], ['4','f']];
+VOICES.forEach(function(v, vi){
+  var pad = document.createElement('button');
+  pad.className = 'pad';
+  pad.type = 'button';
+  pad.setAttribute('aria-label', v.name + ' pad');
+  pad.innerHTML = '<span class="pn">' + v.name + '</span><span class="pk">' + (vi + 1) + ' / ' + PAD_KEYS[vi][1].toUpperCase() + '</span>';
+  pad.addEventListener('pointerdown', function(e){
+    e.preventDefault();
+    hitPad(v.id);
+  });
+  // keyboard/assistive activation fires click with detail 0
+  pad.addEventListener('click', function(e){ if (e.detail === 0) hitPad(v.id); });
+  pad.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  padsEl.appendChild(pad);
+  pads[v.id] = pad;
+});
+var padTimers = {};
+function hitPad(voice){
+  var c = ensureCtx();
+  trigger(voice, c.currentTime + 0.002);
+  var pad = pads[voice];
+  pad.classList.add('hit');
+  clearTimeout(padTimers[voice]);
+  padTimers[voice] = setTimeout(function(){ pad.classList.remove('hit'); }, 120);
+}
+document.addEventListener('keydown', function(e){
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  var k = (e.key || '').toLowerCase();
+  for (var i = 0; i < PAD_KEYS.length; i++){
+    if (PAD_KEYS[i].indexOf(k) !== -1){ e.preventDefault(); hitPad(VOICES[i].id); return; }
+  }
+});
+
 // ---------------- scheduler (lookahead) ----------------
 var LOOKAHEAD = 25;      // ms
 var SCHEDULE_AHEAD = 0.12; // s
@@ -429,24 +500,33 @@ document.getElementById('bpmUp').addEventListener('click', function(){ setBpm(bp
 
 // ---------------- patterns ----------------
 // steps are 0-indexed
-var CLASSIC = {
-  kick:  [0, 8, 10],        // beats 1 and 3, plus the bounce on step 11
-  snare: [4, 12],           // beats 2 and 4
-  hat:   [0, 2, 4, 6, 8, 10, 12],
-  open:  [14]               // open hat accent on the last 8th
+// steps are 0-indexed
+var PRESETS = {
+  ny:    {swing: 28, steps: {kick:[0,8,10],       snare:[4,12], hat:[0,2,4,6,8,10,12], open:[14]}},
+  hard:  {swing: 18, steps: {kick:[0,3,7,8,10,14], snare:[4,12], hat:[0,2,4,6,8,10,12,14], open:[]}},
+  dusty: {swing: 54, steps: {kick:[0,6,10],       snare:[4,12], hat:[0,2,4,6,8,10,12], open:[14]}}
 };
-document.getElementById('classicBtn').addEventListener('click', function(){
+var presetBtns = {ny:'presetNy', hard:'presetHard', dusty:'presetDusty'};
+function loadPreset(name){
+  var pr = PRESETS[name];
   VOICES.forEach(function(v){
-    for (var i = 0; i < STEPS; i++) pattern[v.id][i] = CLASSIC[v.id].indexOf(i) !== -1;
+    for (var i = 0; i < STEPS; i++) pattern[v.id][i] = pr.steps[v.id].indexOf(i) !== -1;
   });
-  setSwing(28);
-  setBpm(90);
+  setSwing(pr.swing);
+  Object.keys(presetBtns).forEach(function(k){ document.getElementById(presetBtns[k]).classList.toggle('sel', k === name); });
   renderPattern();
+}
+Object.keys(presetBtns).forEach(function(k){
+  document.getElementById(presetBtns[k]).addEventListener('click', function(){ loadPreset(k); });
 });
 document.getElementById('clearBtn').addEventListener('click', function(){
   VOICES.forEach(function(v){ pattern[v.id].fill(false); });
+  Object.keys(presetBtns).forEach(function(k){ document.getElementById(presetBtns[k]).classList.remove('sel'); });
   renderPattern();
 });
+
+// freestyle-first: open with NY Classic loaded, so one tap on Play starts a beat
+loadPreset('ny');
 
 // pause audio when the page is hidden? keep minimal: stop playback on hide
 document.addEventListener('visibilitychange', function(){ if (document.hidden && playing) stop(); });
