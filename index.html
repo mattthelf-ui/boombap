@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16171a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Boom Bap Beat Maker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root{
+    --bg:#16171a; --panel:#1f2126; --pad:#2a2d34; --pad-line:#3a3e47;
+    --on:#e8862c; --on-alt:#c96f1f; --play:#f5d76e; --text:#e8e4dc; --muted:#8d8f96;
+    --accent:#c0392b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    touch-action:manipulation; overscroll-behavior:none;}
+  body{min-height:100vh; display:flex; justify-content:center;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);}
+  button,input{touch-action:manipulation; font:inherit; color:inherit;}
+  .app{width:100%; max-width:760px; padding:12px; display:flex; flex-direction:column; gap:12px;}
+  header{display:flex; align-items:baseline; justify-content:space-between; padding:2px 4px;}
+  h1{font-size:18px; margin:0; letter-spacing:.12em; text-transform:uppercase; font-weight:700;}
+  h1 span{color:var(--on);}
+  .sub{font-size:11px; color:var(--muted); letter-spacing:.1em;}
+  .panel{background:var(--panel); border:1px solid #2c2f36; border-radius:12px; padding:10px;}
+
+  /* transport */
+  .transport{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+  .btn{background:#2d3038; border:1px solid #454954; border-radius:10px; min-height:48px;
+    padding:0 16px; font-weight:700; letter-spacing:.06em; cursor:pointer; user-select:none;
+    box-shadow:0 2px 0 #0d0e10;}
+  .btn:active{transform:translateY(1px); box-shadow:none;}
+  .play{min-width:112px; font-size:17px; background:#2f6b3a; border-color:#3f8a4d;}
+  .play.on{background:var(--accent); border-color:#e05a4a;}
+  .boom{background:var(--on); border-color:#f2a256; color:#1a1209;}
+  .clear{color:var(--muted);}
+  .spacer{flex:1;}
+
+  /* controls */
+  .controls{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+  .ctl{background:var(--panel); border:1px solid #2c2f36; border-radius:12px; padding:10px;}
+  .ctl .lbl{display:flex; justify-content:space-between; font-size:12px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--muted); margin-bottom:6px;}
+  .ctl .lbl b{color:var(--text); font-size:15px; letter-spacing:0;}
+  .ctl .row{display:flex; align-items:center; gap:8px;}
+  .step-btn{width:44px; height:44px; flex:0 0 44px; font-size:22px; font-weight:700; border-radius:10px;
+    background:#2d3038; border:1px solid #454954; cursor:pointer; user-select:none;}
+  .step-btn:active{background:#3a3e48;}
+  input[type=range]{flex:1; width:100%; height:44px; margin:0; accent-color:var(--on); background:transparent;}
+
+  /* grid */
+  .grid{display:grid; grid-template-columns:64px 1fr; gap:6px 6px; align-items:center;}
+  .ruler{display:grid; grid-template-columns:repeat(16,1fr); gap:3px;}
+  .ruler div{text-align:center; font-size:10px; color:var(--muted); height:16px; line-height:16px;
+    border-radius:3px; transition:background .03s;}
+  .ruler div.beat{color:var(--text); font-weight:700;}
+  .ruler div.head{background:var(--play); color:#111;}
+  .vname{font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--muted);
+    min-height:44px; display:flex; align-items:center; background:none; border:none; padding:0; cursor:pointer;}
+  .vname:active{color:var(--on);}
+  .lane{display:grid; grid-template-columns:repeat(16,1fr); gap:3px;}
+  .cell{height:48px; border:1px solid var(--pad-line); border-radius:5px; background:var(--pad); padding:0;
+    cursor:pointer; position:relative;}
+  .cell.alt{background:#31353d;}
+  .cell.on{background:var(--on); border-color:#f2a256; box-shadow:inset 0 -3px 0 rgba(0,0,0,.25);}
+  .cell.on.alt{background:var(--on-alt);}
+  .cell.head{outline:2px solid var(--play); outline-offset:-2px;}
+  .cell.head:not(.on){background:#4a4633;}
+  /* beat group separators */
+  .cell.g,.ruler div.g{margin-left:4px;}
+
+  @media (max-width:420px){
+    .grid{grid-template-columns:52px 1fr; gap:5px 4px;}
+    .cell{height:44px;}
+    .lane,.ruler{gap:2px;}
+    .cell.g,.ruler div.g{margin-left:2px;}
+    .vname{font-size:10px;}
+  }
+  @media (max-width:560px){
+    .controls{grid-template-columns:1fr;}
+  }
+  @media (orientation:landscape) and (max-height:480px){
+    .app{max-width:960px; padding:8px;}
+    .cell{height:40px;}
+    .controls{grid-template-columns:1fr 1fr;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>Boom <span>Bap</span></h1>
+    <div class="sub">16-STEP BEAT MAKER</div>
+  </header>
+
+  <div class="panel transport">
+    <button class="btn play" id="playBtn" aria-pressed="false">▶ Play</button>
+    <div class="spacer"></div>
+    <button class="btn boom" id="classicBtn">Classic Boom Bap</button>
+    <button class="btn clear" id="clearBtn">Clear</button>
+  </div>
+
+  <div class="controls">
+    <div class="ctl">
+      <div class="lbl"><span>Tempo</span><b id="bpmVal">90 BPM</b></div>
+      <div class="row">
+        <button class="step-btn" id="bpmDown" aria-label="Tempo down">−</button>
+        <input type="range" id="bpm" min="65" max="130" step="1" value="90" aria-label="Tempo BPM">
+        <button class="step-btn" id="bpmUp" aria-label="Tempo up">+</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <div class="lbl"><span>Swing</span><b id="swingVal">0%</b></div>
+      <div class="row">
+        <input type="range" id="swing" min="0" max="65" step="1" value="0" aria-label="Swing percent">
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="grid" id="grid">
+      <div></div>
+      <div class="ruler" id="ruler"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// ---------------- state ----------------
+var VOICES = [
+  {id:'kick',  name:'Kick'},
+  {id:'snare', name:'Snare'},
+  {id:'hat',   name:'Hi-Hat'},
+  {id:'open',  name:'Open Hat'}
+];
+var STEPS = 16;
+var pattern = {};
+VOICES.forEach(function(v){ pattern[v.id] = new Array(STEPS).fill(false); });
+var bpm = 90, swing = 0, playing = false;
+
+// ---------------- grid UI ----------------
+var grid = document.getElementById('grid');
+var ruler = document.getElementById('ruler');
+var cells = {};
+for (var s = 0; s < STEPS; s++){
+  var d = document.createElement('div');
+  d.textContent = s + 1;
+  if (s % 4 === 0) d.classList.add('beat');
+  if (s > 0 && s % 4 === 0) d.classList.add('g');
+  ruler.appendChild(d);
+}
+VOICES.forEach(function(v){
+  var label = document.createElement('button');
+  label.className = 'vname';
+  label.textContent = v.name;
+  label.setAttribute('aria-label', 'Audition ' + v.name);
+  label.addEventListener('click', function(){ var ctx = ensureCtx(); trigger(v.id, ctx.currentTime + 0.005); });
+  grid.appendChild(label);
+  var lane = document.createElement('div');
+  lane.className = 'lane';
+  cells[v.id] = [];
+  for (var i = 0; i < STEPS; i++){
+    var c = document.createElement('button');
+    c.className = 'cell';
+    c.setAttribute('aria-label', v.name + ' step ' + (i + 1));
+    if (Math.floor(i / 4) % 2 === 1) c.classList.add('alt');
+    if (i > 0 && i % 4 === 0) c.classList.add('g');
+    (function(voice, idx, el){
+      el.addEventListener('click', function(){
+        pattern[voice][idx] = !pattern[voice][idx];
+        el.classList.toggle('on', pattern[voice][idx]);
+        if (pattern[voice][idx]) { var ctx = ensureCtx(); trigger(voice, ctx.currentTime + 0.005); }
+      });
+    })(v.id, i, c);
+    lane.appendChild(c);
+    cells[v.id].push(c);
+  }
+  grid.appendChild(lane);
+});
+var rulerCells = ruler.children;
+
+function renderPattern(){
+  VOICES.forEach(function(v){
+    for (var i = 0; i < STEPS; i++) cells[v.id][i].classList.toggle('on', pattern[v.id][i]);
+  });
+}
+
+// ---------------- audio ----------------
+var ctx = null, master = null, noiseBuf = null, openHatVoice = null;
+
+function ensureCtx(){
+  if (!ctx){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    master = ctx.createGain();
+    master.gain.value = 0.8;
+    var comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -8; comp.knee.value = 6; comp.ratio.value = 4;
+    comp.attack.value = 0.003; comp.release.value = 0.15;
+    master.connect(comp); comp.connect(ctx.destination);
+    noiseBuf = makeNoise(ctx, 2);
+  }
+  if (ctx.state !== 'running'){ try { ctx.resume(); } catch(e){} }
+  return ctx;
+}
+
+// iOS unlock: play a silent buffer on first touch
+function unlock(){
+  var c = ensureCtx();
+  try {
+    var b = c.createBuffer(1, 1, 22050), src = c.createBufferSource();
+    src.buffer = b; src.connect(c.destination); src.start(0);
+  } catch(e){}
+}
+document.addEventListener('touchend', unlock, {once:true, passive:true});
+document.addEventListener('pointerdown', unlock, {once:true, passive:true});
+
+function makeNoise(c, secs){
+  var len = Math.floor(c.sampleRate * secs), buf = c.createBuffer(1, len, c.sampleRate), d = buf.getChannelData(0);
+  for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return buf;
+}
+function noiseSource(t, dur){
+  var src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  src.start(t, Math.random() * 1.5);
+  src.stop(t + dur + 0.05);
+  return src;
+}
+function shaper(amount){
+  var n = 1024, curve = new Float32Array(n), k = amount;
+  for (var i = 0; i < n; i++){ var x = i * 2 / (n - 1) - 1; curve[i] = Math.tanh(k * x) / Math.tanh(k); }
+  var ws = ctx.createWaveShaper(); ws.curve = curve; ws.oversample = '2x';
+  return ws;
+}
+function envGain(t, peak, attack, decay){
+  var g = ctx.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
+  return g;
+}
+
+function kick(t){
+  var o = ctx.createOscillator();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(150, t);
+  o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+  o.frequency.exponentialRampToValueAtTime(42, t + 0.45);
+  var g = envGain(t, 1.0, 0.002, 0.42);
+  var sat = shaper(1.6);
+  o.connect(g); g.connect(sat); sat.connect(master);
+  o.start(t); o.stop(t + 0.5);
+  // tiny transient click
+  var n = noiseSource(t, 0.01);
+  var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 2500;
+  var cg = envGain(t, 0.25, 0.001, 0.008);
+  n.connect(hp); hp.connect(cg); cg.connect(master);
+}
+
+function snare(t){
+  // tuned body
+  var o = ctx.createOscillator(); o.type = 'triangle';
+  o.frequency.setValueAtTime(210, t);
+  o.frequency.exponentialRampToValueAtTime(170, t + 0.08);
+  var og = envGain(t, 0.55, 0.002, 0.12);
+  o.connect(og); og.connect(master);
+  o.start(t); o.stop(t + 0.2);
+  var o2 = ctx.createOscillator(); o2.type = 'sine';
+  o2.frequency.setValueAtTime(330, t);
+  var o2g = envGain(t, 0.25, 0.002, 0.07);
+  o2.connect(o2g); o2g.connect(master);
+  o2.start(t); o2.stop(t + 0.12);
+  // filtered noise crack
+  var n = noiseSource(t, 0.25);
+  var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.7;
+  var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 900;
+  var ng = envGain(t, 0.7, 0.001, 0.2);
+  var sat = shaper(2.2);
+  n.connect(bp); bp.connect(hp); hp.connect(ng); ng.connect(sat); sat.connect(master);
+}
+
+// metallic hat partials (square oscillators, classic 808-ish ratios)
+var HAT_FREQS = [296, 370, 436, 547, 660, 836];
+function hatMetal(t, dur, decay, peak, hpFreq){
+  var out = ctx.createGain(); out.gain.value = 1;
+  var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = hpFreq;
+  var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = 0.8;
+  var g = envGain(t, peak, 0.001, decay);
+  HAT_FREQS.forEach(function(f){
+    var o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+    o.connect(out); o.start(t); o.stop(t + dur + 0.05);
+  });
+  out.connect(hp); hp.connect(bp); bp.connect(g);
+  return g;
+}
+
+function closedHat(t){
+  var g = hatMetal(t, 0.06, 0.05, 0.22, 7000);
+  g.connect(master);
+  chokeOpenHat(t);
+}
+function openHat(t){
+  chokeOpenHat(t);
+  var g = hatMetal(t, 0.45, 0.38, 0.2, 6500);
+  var gate = ctx.createGain(); gate.gain.value = 1;
+  g.connect(gate); gate.connect(master);
+  openHatVoice = {gate: gate, t: t};
+}
+function chokeOpenHat(t){
+  if (openHatVoice && t >= openHatVoice.t){
+    try {
+      openHatVoice.gate.gain.cancelScheduledValues(t);
+      openHatVoice.gate.gain.setTargetAtTime(0, t, 0.008);
+    } catch(e){}
+    openHatVoice = null;
+  }
+}
+
+function trigger(voice, t){
+  if (voice === 'kick') kick(t);
+  else if (voice === 'snare') snare(t);
+  else if (voice === 'hat') closedHat(t);
+  else if (voice === 'open') openHat(t);
+}
+
+// ---------------- scheduler (lookahead) ----------------
+var LOOKAHEAD = 25;      // ms
+var SCHEDULE_AHEAD = 0.12; // s
+var timer = null, nextStep = 0, nextTime = 0, queue = [], raf = null;
+
+function stepDur(){ return 60 / bpm / 4; }
+// MPC-style swing: off-beat 16ths are delayed. 50% = straight, 66% ≈ max.
+// swing 0..65% maps to 50%..~66% of the pair.
+function swingDelay(step){
+  if (step % 2 === 0) return 0;
+  return stepDur() * (swing / 100);
+}
+
+function scheduleStep(step, time){
+  var t = time + swingDelay(step);
+  VOICES.forEach(function(v){ if (pattern[v.id][step]) trigger(v.id, t); });
+  queue.push({step: step, time: t});
+}
+
+function scheduler(){
+  while (nextTime < ctx.currentTime + SCHEDULE_AHEAD){
+    scheduleStep(nextStep, nextTime);
+    nextTime += stepDur();
+    nextStep = (nextStep + 1) % STEPS;
+  }
+}
+
+var lastHead = -1;
+function draw(){
+  var now = ctx.currentTime, cur = -1;
+  while (queue.length && queue[0].time <= now + 0.01){ cur = queue.shift().step; }
+  if (cur !== -1 && cur !== lastHead){
+    if (lastHead !== -1) setHead(lastHead, false);
+    setHead(cur, true);
+    lastHead = cur;
+  }
+  if (playing) raf = requestAnimationFrame(draw);
+}
+function setHead(step, on){
+  rulerCells[step].classList.toggle('head', on);
+  VOICES.forEach(function(v){ cells[v.id][step].classList.toggle('head', on); });
+}
+function clearHead(){
+  for (var i = 0; i < STEPS; i++) setHead(i, false);
+  lastHead = -1;
+}
+
+var playBtn = document.getElementById('playBtn');
+function start(){
+  var c = ensureCtx();
+  playing = true;
+  nextStep = 0;
+  nextTime = c.currentTime + 0.06;
+  queue = [];
+  timer = setInterval(scheduler, LOOKAHEAD);
+  scheduler();
+  raf = requestAnimationFrame(draw);
+  playBtn.textContent = '■ Stop';
+  playBtn.classList.add('on');
+  playBtn.setAttribute('aria-pressed', 'true');
+}
+function stop(){
+  playing = false;
+  clearInterval(timer); timer = null;
+  if (raf) cancelAnimationFrame(raf); raf = null;
+  queue = [];
+  clearHead();
+  if (ctx) chokeOpenHat(ctx.currentTime);
+  playBtn.textContent = '▶ Play';
+  playBtn.classList.remove('on');
+  playBtn.setAttribute('aria-pressed', 'false');
+}
+playBtn.addEventListener('click', function(){ if (playing) stop(); else start(); });
+
+// ---------------- controls ----------------
+var bpmEl = document.getElementById('bpm'), bpmVal = document.getElementById('bpmVal');
+var swingEl = document.getElementById('swing'), swingVal = document.getElementById('swingVal');
+function setBpm(v){
+  bpm = Math.max(65, Math.min(130, Math.round(v)));
+  bpmEl.value = bpm;
+  bpmVal.textContent = bpm + ' BPM';
+}
+function setSwing(v){
+  swing = Math.max(0, Math.min(65, Math.round(v)));
+  swingEl.value = swing;
+  swingVal.textContent = swing + '%';
+}
+bpmEl.addEventListener('input', function(){ setBpm(+bpmEl.value); });
+swingEl.addEventListener('input', function(){ setSwing(+swingEl.value); });
+document.getElementById('bpmDown').addEventListener('click', function(){ setBpm(bpm - 1); });
+document.getElementById('bpmUp').addEventListener('click', function(){ setBpm(bpm + 1); });
+
+// ---------------- patterns ----------------
+// steps are 0-indexed
+var CLASSIC = {
+  kick:  [0, 8, 10],        // beats 1 and 3, plus the bounce on step 11
+  snare: [4, 12],           // beats 2 and 4
+  hat:   [0, 2, 4, 6, 8, 10, 12],
+  open:  [14]               // open hat accent on the last 8th
+};
+document.getElementById('classicBtn').addEventListener('click', function(){
+  VOICES.forEach(function(v){
+    for (var i = 0; i < STEPS; i++) pattern[v.id][i] = CLASSIC[v.id].indexOf(i) !== -1;
+  });
+  setSwing(28);
+  setBpm(90);
+  renderPattern();
+});
+document.getElementById('clearBtn').addEventListener('click', function(){
+  VOICES.forEach(function(v){ pattern[v.id].fill(false); });
+  renderPattern();
+});
+
+// pause audio when the page is hidden? keep minimal: stop playback on hide
+document.addEventListener('visibilitychange', function(){ if (document.hidden && playing) stop(); });
+
+// expose for testing
+window.__bb = { get pattern(){ return pattern; }, get bpm(){ return bpm; }, get swing(){ return swing; },
+  get playing(){ return playing; }, swingDelay: swingDelay };
+
+// ---------------- offline ----------------
+if ('serviceWorker' in navigator){
+  window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+}
+})();
+</script>
+</body>
+</html>
