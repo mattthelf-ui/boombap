@@ -139,6 +139,39 @@
   @media (max-width:560px){ .presets .btn{font-size:12px;} }
   @media (max-width:420px){ .grid{grid-template-columns:66px 1fr;} .vdel{right:-4px;} }
   @media (max-width:360px){ .picker{grid-template-columns:repeat(3,1fr);} }
+  /* sample chopper */
+  .cell.on{color:#1a1209;}
+  .cell.smp{font-weight:800; font-size:14px; padding:0;}
+  .chopper{display:flex; flex-direction:column; gap:8px;}
+  .chop-head{display:flex; gap:8px; align-items:center;}
+  .chop-head .btn{flex:1; padding:0 8px; min-width:0; white-space:nowrap;}
+  .chop-head .btn.x{flex:0 0 48px; padding:0; font-size:20px;}
+  .chop-title{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--muted); font-weight:700;}
+  .smp-msg{font-size:12px; color:var(--muted); min-height:16px; overflow-wrap:anywhere;}
+  .smp-msg.err{color:#f0a0a0;}
+  .chop-body{display:flex; flex-direction:column; gap:8px;}
+  .chop-body[hidden]{display:none;}
+  #wave{display:block; width:100%; height:96px; border-radius:8px; background:#15161a; border:1px solid #2c2f36; touch-action:none; cursor:ew-resize;}
+  .chop-ctl{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;}
+  .chop-ctl .btn{padding:0 4px; font-size:13px; white-space:nowrap; min-width:0; letter-spacing:0;}
+  .chop-ctl .btn.sel{background:var(--on); border-color:#f2a256; color:#1a1209;}
+  .chop-ctl .btn.off{color:var(--muted);}
+  .chop-pads{display:grid; grid-template-columns:repeat(4,1fr); gap:8px;}
+  .cpad{aspect-ratio:1/0.8; min-height:60px; border-radius:10px; cursor:pointer; position:relative;
+    border:2px solid #3b5a5e; background:linear-gradient(160deg,#33464a,#222b2e);
+    box-shadow:0 4px 0 #0d0e10, inset 0 1px 0 rgba(255,255,255,.08);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:manipulation; padding:0;}
+  .cpad .pn{font-size:12px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#d6e6e8;}
+  .cpad .pk{font-size:10px; color:#8fa6a9;}
+  .cpad.sel{border-color:var(--play); box-shadow:0 4px 0 #0d0e10, 0 0 0 1px var(--play), inset 0 1px 0 rgba(255,255,255,.08);}
+  .cpad.sel::after{content:"●"; position:absolute; top:3px; right:6px; font-size:10px; color:var(--play);}
+  .cpad.hit{background:linear-gradient(160deg,#6fe0d6,#2fa79c); border-color:#b8fff7; transform:translateY(3px);
+    box-shadow:0 1px 0 #0d0e10, 0 0 18px rgba(80,220,205,.7);}
+  .cpad.hit .pn,.cpad.hit .pk{color:#06201d;}
+  @media (orientation:landscape) and (max-height:480px){
+    .cpad{aspect-ratio:auto; height:64px; min-height:0;}
+  }
 </style>
 </head>
 <body>
@@ -177,6 +210,30 @@
 
   <div class="pads" id="pads" aria-label="Drum pads"></div>
 
+  <div class="panel chopper" id="chopper">
+    <div class="chop-title">Sample Chopper</div>
+    <div class="chop-head">
+      <button class="btn" id="smpUpload" type="button">Upload Sample</button>
+      <button class="btn" id="smpDemo" type="button" title="Built-in demo loop">Demo Loop</button>
+      <button class="btn x" id="smpClear" type="button" aria-label="Clear sample" hidden>×</button>
+      <input type="file" id="smpFile" accept="audio/*" hidden>
+    </div>
+    <div class="smp-msg" id="smpMsg">Upload audio, or tap Demo Loop (built-in) to try chopping.</div>
+    <div class="chop-body" id="chopBody" hidden>
+      <canvas id="wave" aria-label="Sample waveform. Drag the numbered markers to move chop start points."></canvas>
+      <div class="chop-ctl">
+        <button class="btn sel" id="chop4" type="button">4 Chops</button>
+        <button class="btn" id="chop8" type="button">8 Chops</button>
+        <button class="btn sel" id="chokeBtn" type="button" aria-pressed="true">Choke ON</button>
+      </div>
+      <div class="ctl">
+        <div class="lbl"><span>Pitch</span><b id="pitchVal">0 st</b></div>
+        <div class="row"><input type="range" id="pitch" min="-12" max="12" step="1" value="0" aria-label="Sample pitch in semitones"></div>
+      </div>
+      <div class="chop-pads" id="chopPads" aria-label="Chop pads"></div>
+    </div>
+  </div>
+
   <div class="panel">
     <div class="grid" id="grid">
       <div></div>
@@ -203,13 +260,15 @@ var TYPES = {
   clap:  {name:'Clap',     variants:['90s Studio','Lo-Fi Clap','Snap','Layered']},
   perc:  {name:'Perc',     variants:['Rim','Woodblock','Bongo','Cowbell']},
   stab:  {name:'Stab',     variants:['Dusty Rhodes','Vinyl Brass','Dark Organ','Jazz Piano']},
-  fx:    {name:'FX',       variants:['Crash','Vinyl Scratch','Tape Hit','Reverse Swell']}
+  fx:    {name:'FX',       variants:['Crash','Vinyl Scratch','Tape Hit','Reverse Swell']},
+  sample:{name:'Sample',   variants:['Chops']}
 };
 var ADDABLE = ['bass','clap','perc','stab','fx'];
 var STEPS = 16;
 var tracks = [];   // {uid, type, name, variant, steps[], core}
 var uidSeq = 0;
 var bpm = 90, swing = 0, playing = false;
+var sample = {buf:null, name:'', n:4, starts:[], selected:1, pitch:0, choke:true, peaks:null, last:null, chokes:0, plays:[], track:null};
 
 function findTrack(uid){
   for (var i = 0; i < tracks.length; i++) if (tracks[i].uid === uid) return tracks[i];
@@ -254,19 +313,21 @@ function buildRow(tr){
   label.setAttribute('aria-label', 'Audition ' + tr.name);
   label.addEventListener('click', function(){ var c = ensureCtx(); trigger(tr, c.currentTime + 0.005); });
   head.appendChild(label);
-  var snd = document.createElement('button');
-  snd.className = 'vsnd';
-  snd.type = 'button';
-  snd.addEventListener('click', function(){ cycleVariant(tr.uid); });
-  head.appendChild(snd);
-  sndBtns[tr.uid] = snd;
+  if (tr.type !== 'sample'){
+    var snd = document.createElement('button');
+    snd.className = 'vsnd';
+    snd.type = 'button';
+    snd.addEventListener('click', function(){ cycleVariant(tr.uid); });
+    head.appendChild(snd);
+    sndBtns[tr.uid] = snd;
+  }
   if (!tr.core){
     var del = document.createElement('button');
     del.className = 'vdel';
     del.type = 'button';
     del.textContent = '×';
     del.setAttribute('aria-label', 'Remove ' + tr.name);
-    del.addEventListener('click', function(){ removeTrack(tr.uid); });
+    del.addEventListener('click', function(){ if (tr.type === 'sample') clearSample(); else removeTrack(tr.uid); });
     head.appendChild(del);
   }
   grid.appendChild(head);
@@ -281,6 +342,13 @@ function buildRow(tr){
     if (i > 0 && i % 4 === 0) c.classList.add('g');
     (function(idx, el){
       el.addEventListener('click', function(){
+        if (tr.type === 'sample'){
+          // empty -> place selected chop; same chop -> clear; different chop -> replace
+          tr.steps[idx] = (tr.steps[idx] === sample.selected) ? 0 : sample.selected;
+          renderPattern();
+          if (tr.steps[idx]) { var cs = ensureCtx(); playChop(tr.steps[idx], cs.currentTime + 0.005); }
+          return;
+        }
         tr.steps[idx] = !tr.steps[idx];
         el.classList.toggle('on', tr.steps[idx]);
         if (tr.steps[idx]) { var cx = ensureCtx(); trigger(tr, cx.currentTime + 0.005); }
@@ -296,7 +364,11 @@ function buildRow(tr){
 
 function renderPattern(){
   tracks.forEach(function(tr){
-    for (var i = 0; i < STEPS; i++) cells[tr.uid][i].classList.toggle('on', tr.steps[i]);
+    for (var i = 0; i < STEPS; i++){
+      var el = cells[tr.uid][i];
+      el.classList.toggle('on', !!tr.steps[i]);
+      if (tr.type === 'sample'){ el.classList.add('smp'); el.textContent = tr.steps[i] ? String(tr.steps[i]) : ''; }
+    }
   });
 }
 
@@ -737,6 +809,7 @@ function trigger(tr, t){
   else if (ty === 'perc') perc(t, v);
   else if (ty === 'stab') stab(t, v);
   else if (ty === 'fx') fx(t, v);
+  else if (ty === 'sample') playChop(sample.selected, t);
 }
 
 // ---------------- MPC pads ----------------
@@ -825,6 +898,314 @@ addBtn.addEventListener('click', function(){
   addBtn.setAttribute('aria-expanded', picker.hidden ? 'false' : 'true');
 });
 
+
+// ---------------- sample chopper ----------------
+var smpMsg = document.getElementById('smpMsg');
+var chopBody = document.getElementById('chopBody');
+var wave = document.getElementById('wave');
+var chopPadsEl = document.getElementById('chopPads');
+var chopPadEls = [];
+var MIN_GAP = 0.004;
+
+function setMsg(txt, isErr){ smpMsg.textContent = txt; smpMsg.classList.toggle('err', !!isErr); }
+
+function evenStarts(n){ var a = []; for (var i = 0; i < n; i++) a.push(i / n); return a; }
+function chopRange(n){ return [sample.starts[n - 1], n < sample.n ? sample.starts[n] : 1]; }
+
+function buildPeaks(buf){
+  var B = 2000, peaks = new Float32Array(B);
+  for (var ch = 0; ch < buf.numberOfChannels; ch++){
+    var d = buf.getChannelData(ch), per = d.length / B;
+    for (var b = 0; b < B; b++){
+      var s = Math.floor(b * per), e = Math.min(d.length, Math.floor((b + 1) * per) || s + 1), m = peaks[b];
+      for (var i = s; i < e; i++){ var v = d[i] < 0 ? -d[i] : d[i]; if (v > m) m = v; }
+      peaks[b] = m;
+    }
+  }
+  var mx = 0; for (var k = 0; k < B; k++) if (peaks[k] > mx) mx = peaks[k];
+  if (mx > 0) for (var j = 0; j < B; j++) peaks[j] /= mx;
+  return peaks;
+}
+
+function drawWave(){
+  if (!sample.buf) return;
+  var dpr = window.devicePixelRatio || 1, w = wave.clientWidth, h = wave.clientHeight;
+  if (!w || !h) return;
+  var pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (wave.width !== pw || wave.height !== ph){ wave.width = pw; wave.height = ph; }
+  var c = wave.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.fillStyle = '#15161a'; c.fillRect(0, 0, w, h);
+  var rg = chopRange(sample.selected);
+  c.fillStyle = 'rgba(245,215,110,0.12)'; c.fillRect(rg[0] * w, 0, (rg[1] - rg[0]) * w, h);
+  var pk = sample.peaks, B = pk.length, mid = h / 2;
+  c.fillStyle = '#e8862c';
+  for (var x = 0; x < w; x++){
+    var i0 = Math.floor(x / w * B), i1 = Math.max(i0 + 1, Math.floor((x + 1) / w * B)), m = 0;
+    for (var i = i0; i < i1 && i < B; i++) if (pk[i] > m) m = pk[i];
+    var bh = Math.max(1, m * (h - 24) * 0.5);
+    c.fillRect(x, mid + 8 - bh, 1, bh * 2);
+  }
+  c.font = '700 11px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  sample.starts.forEach(function(s, i){
+    var x = Math.round(s * w);
+    c.fillStyle = '#f5d76e'; c.fillRect(Math.min(x, w - 2), 0, 2, h);
+    var bx = Math.min(Math.max(x, 0), w - 18);
+    c.fillStyle = '#f5d76e'; c.fillRect(bx, 0, 18, 16);
+    c.fillStyle = '#111'; c.fillText(String(i + 1), bx + 9, 8);
+  });
+}
+window.addEventListener('resize', drawWave);
+window.addEventListener('orientationchange', function(){ setTimeout(drawWave, 150); });
+
+// marker dragging (pointer events: touch + mouse)
+var dragIdx = -1;
+function canvasX(e){ var r = wave.getBoundingClientRect(); return e.clientX - r.left; }
+wave.addEventListener('pointerdown', function(e){
+  if (!sample.buf) return;
+  e.preventDefault();
+  var w = wave.clientWidth, x = canvasX(e), best = -1, bd = 1e9;
+  sample.starts.forEach(function(s, i){ var d = Math.abs(s * w - x); if (d < bd){ bd = d; best = i; } });
+  if (best >= 0 && bd <= 26){
+    dragIdx = best;
+    try { wave.setPointerCapture(e.pointerId); } catch(err){}
+  }
+});
+wave.addEventListener('pointermove', function(e){
+  if (dragIdx < 0) return;
+  var w = wave.clientWidth, f = canvasX(e) / w;
+  var lo = dragIdx === 0 ? 0 : sample.starts[dragIdx - 1] + MIN_GAP;
+  var hi = dragIdx === sample.n - 1 ? 1 - MIN_GAP : sample.starts[dragIdx + 1] - MIN_GAP;
+  sample.starts[dragIdx] = Math.max(lo, Math.min(hi, f));
+  drawWave();
+});
+function endDrag(e){ if (dragIdx >= 0){ dragIdx = -1; try { wave.releasePointerCapture(e.pointerId); } catch(err){} } }
+wave.addEventListener('pointerup', endDrag);
+wave.addEventListener('pointercancel', endDrag);
+
+// chop pads
+var CHOP_KEYS = ['q','w','e','r','t','y','u','i'];
+function buildChopPads(){
+  chopPadsEl.innerHTML = '';
+  chopPadEls = [];
+  for (var i = 0; i < sample.n; i++){
+    (function(num){
+      var p = document.createElement('button');
+      p.type = 'button';
+      p.className = 'cpad';
+      p.setAttribute('aria-label', 'Chop ' + num);
+      p.innerHTML = '<span class="pn">Chop ' + num + '</span><span class="pk">' + CHOP_KEYS[num - 1].toUpperCase() + '</span>';
+      p.addEventListener('pointerdown', function(e){ e.preventDefault(); hitChop(num); });
+      p.addEventListener('click', function(e){ if (e.detail === 0) hitChop(num); });
+      p.addEventListener('contextmenu', function(e){ e.preventDefault(); });
+      chopPadsEl.appendChild(p);
+      chopPadEls.push(p);
+    })(i + 1);
+  }
+  markSelected();
+}
+function markSelected(){ chopPadEls.forEach(function(p, i){ p.classList.toggle('sel', i + 1 === sample.selected); }); }
+var chopFlash = {};
+function hitChop(num){
+  if (!sample.buf || num > sample.n) return;
+  sample.selected = num;
+  markSelected(); drawWave();
+  var c = ensureCtx();
+  playChop(num, c.currentTime + 0.002);
+  var p = chopPadEls[num - 1];
+  p.classList.add('hit');
+  clearTimeout(chopFlash[num]);
+  chopFlash[num] = setTimeout(function(){ p.classList.remove('hit'); }, 120);
+}
+document.addEventListener('keydown', function(e){
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !sample.buf) return;
+  var i = CHOP_KEYS.indexOf((e.key || '').toLowerCase());
+  if (i !== -1 && i < sample.n){ e.preventDefault(); hitChop(i + 1); }
+});
+
+// playback (mono choke like an MPC)
+function playChop(num, t){
+  if (!sample.buf || !num || num > sample.n) return;
+  var rg = chopRange(num), dur = sample.buf.duration;
+  var off = rg[0] * dur, len = Math.max(0.005, (rg[1] - rg[0]) * dur);
+  var rate = Math.pow(2, sample.pitch / 12);
+  var playLen = len / rate;
+  var L = sample.last;
+  if (sample.choke && L && t < L.relStart){
+    try {
+      L.g.gain.cancelScheduledValues(t);
+      L.g.gain.setValueAtTime(1, t);
+      L.g.gain.linearRampToValueAtTime(0, t + 0.005);
+      L.src.stop(t + 0.01);
+    } catch(err){}
+    sample.chokes++;
+  }
+  var src = ctx.createBufferSource();
+  src.buffer = sample.buf;
+  src.playbackRate.value = rate;
+  var g = ctx.createGain();
+  var relStart = Math.max(t + 0.002, t + playLen - 0.005);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(1, t + 0.002);
+  g.gain.setValueAtTime(1, relStart);
+  g.gain.linearRampToValueAtTime(0, relStart + 0.005);
+  src.connect(g); g.connect(master);
+  src.start(t, off, len);
+  src.stop(t + playLen + 0.02);
+  sample.last = {g: g, src: src, relStart: relStart, t: t};
+  sample.plays.push({n: num, when: t, rate: rate, off: off, len: len});
+  if (sample.plays.length > 64) sample.plays.shift();
+}
+
+// sample row in the sequencer
+function addSampleTrack(){
+  if (sample.track) return;
+  var tr = {uid: 't' + (++uidSeq), type: 'sample', core: false, name: 'Sample', variant: 0, steps: new Array(STEPS).fill(0)};
+  tracks.push(tr);
+  buildRow(tr);
+  sample.track = tr;
+  renderPattern();
+}
+function clearSample(){
+  var tr = sample.track;
+  if (tr){
+    tr.rowEls.forEach(function(el){ el.remove(); });
+    delete cells[tr.uid];
+    tracks.splice(tracks.indexOf(tr), 1);
+    sample.track = null;
+  }
+  sample.buf = null; sample.peaks = null; sample.last = null; sample.name = '';
+  chopBody.hidden = true;
+  document.getElementById('smpClear').hidden = true;
+  setMsg('Upload audio, or tap Demo Loop (built-in) to try chopping.');
+}
+
+function setChops(n){
+  sample.n = n;
+  sample.starts = evenStarts(n);
+  if (sample.selected > n) sample.selected = 1;
+  document.getElementById('chop4').classList.toggle('sel', n === 4);
+  document.getElementById('chop8').classList.toggle('sel', n === 8);
+  if (sample.track){
+    for (var i = 0; i < STEPS; i++) if (sample.track.steps[i] > n) sample.track.steps[i] = 0;
+    renderPattern();
+  }
+  buildChopPads();
+  drawWave();
+}
+document.getElementById('chop4').addEventListener('click', function(){ setChops(4); });
+document.getElementById('chop8').addEventListener('click', function(){ setChops(8); });
+
+var chokeBtn = document.getElementById('chokeBtn');
+chokeBtn.addEventListener('click', function(){
+  sample.choke = !sample.choke;
+  chokeBtn.textContent = sample.choke ? 'Choke ON' : 'Choke OFF';
+  chokeBtn.classList.toggle('sel', sample.choke);
+  chokeBtn.classList.toggle('off', !sample.choke);
+  chokeBtn.setAttribute('aria-pressed', sample.choke ? 'true' : 'false');
+});
+var pitchEl = document.getElementById('pitch');
+pitchEl.addEventListener('input', function(){
+  sample.pitch = +pitchEl.value;
+  document.getElementById('pitchVal').textContent = (sample.pitch > 0 ? '+' : '') + sample.pitch + ' st';
+});
+
+function loadBuffer(buf, name){
+  sample.buf = buf;
+  sample.name = name;
+  sample.peaks = buildPeaks(buf);
+  sample.last = null;
+  chopBody.hidden = false;
+  document.getElementById('smpClear').hidden = false;
+  addSampleTrack();
+  setChops(sample.n);   // auto-slice evenly
+  setMsg(name + ' · ' + buf.duration.toFixed(1) + 's');
+}
+
+function decode(ab){
+  return new Promise(function(resolve, reject){
+    var p = ctx.decodeAudioData(ab, resolve, reject);
+    if (p && p.catch) p.catch(reject);
+  });
+}
+var fileEl = document.getElementById('smpFile');
+document.getElementById('smpUpload').addEventListener('click', function(){ ensureCtx(); fileEl.value = ''; fileEl.click(); });
+fileEl.addEventListener('change', function(){
+  var f = fileEl.files && fileEl.files[0];
+  if (!f) return;
+  ensureCtx();
+  setMsg('Loading ' + f.name + '…');
+  var rd = new FileReader();
+  rd.onerror = function(){ setMsg("Couldn't read that file. Try a WAV or MP3.", true); };
+  rd.onload = function(){
+    decode(rd.result).then(function(buf){ loadBuffer(buf, f.name); },
+      function(){ setMsg("Couldn't decode " + f.name + ". Try a WAV or MP3.", true); });
+  };
+  rd.readAsArrayBuffer(f);
+});
+document.getElementById('smpClear').addEventListener('click', clearSample);
+
+// built-in demo loop: 2 bars @ 90 BPM, dusty Rhodes + bass (Dm9 - G13 - Cmaj9 - A7b9)
+function renderDemo(){
+  var sr = ctx.sampleRate, beat = 60 / 90, total = beat * 8;
+  var OC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  var oc = new OC(1, Math.ceil(sr * total), sr);
+  var out = oc.createGain(); out.gain.value = 0.8;
+  var lp = oc.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;
+  out.connect(lp); lp.connect(oc.destination);
+  var chords = [
+    {bass: 73.42, notes: [146.83, 174.61, 220.00, 261.63, 329.63]},   // Dm9
+    {bass: 98.00, notes: [174.61, 220.00, 246.94, 329.63]},           // G13
+    {bass: 65.41, notes: [130.81, 164.81, 196.00, 246.94, 293.66]},   // Cmaj9
+    {bass: 55.00, notes: [233.08, 277.18, 329.63, 392.00]}            // A7b9
+  ];
+  chords.forEach(function(ch, ci){
+    var t0 = ci * 2 * beat;
+    ch.notes.forEach(function(f, ni){
+      var t = t0 + ni * 0.014;
+      var car = oc.createOscillator(); car.type = 'sine'; car.frequency.value = f;
+      var mod = oc.createOscillator(); mod.type = 'sine'; mod.frequency.value = f * 1.002;
+      var mg = oc.createGain(); mg.gain.setValueAtTime(f * 1.1, t); mg.gain.exponentialRampToValueAtTime(f * 0.05, t + 0.5);
+      mod.connect(mg); mg.connect(car.frequency);
+      var g = oc.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.16, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.25);
+      car.connect(g); g.connect(out);
+      car.start(t); car.stop(t + 1.3); mod.start(t); mod.stop(t + 1.3);
+    });
+    [[0, 0.95], [1.5 * beat, 0.4]].forEach(function(b){
+      var t = t0 + b[0];
+      var o = oc.createOscillator(); o.type = 'triangle'; o.frequency.value = ch.bass;
+      var o2 = oc.createOscillator(); o2.type = 'sine'; o2.frequency.value = ch.bass;
+      var g = oc.createGain();
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + b[1]);
+      o.connect(g); o2.connect(g); g.connect(out);
+      o.start(t); o.stop(t + b[1] + 0.05); o2.start(t); o2.stop(t + b[1] + 0.05);
+    });
+  });
+  // vinyl dust: hiss + random crackle
+  var dust = oc.createBuffer(1, Math.ceil(sr * total), sr), d = dust.getChannelData(0);
+  for (var i = 0; i < d.length; i++){
+    d[i] = (Math.random() * 2 - 1) * 0.006;
+    if (Math.random() < 28 / sr) { var a = (Math.random() * 0.5 + 0.1) * (Math.random() < 0.5 ? -1 : 1); d[i] += a * 0.25; if (i + 1 < d.length) d[i + 1] -= a * 0.15; }
+  }
+  var ds = oc.createBufferSource(); ds.buffer = dust; ds.connect(oc.destination); ds.start(0);
+  var pr = oc.startRendering();
+  if (pr && pr.then) return pr;
+  return new Promise(function(res){ oc.oncomplete = function(e){ res(e.renderedBuffer); }; });
+}
+document.getElementById('smpDemo').addEventListener('click', function(){
+  ensureCtx();
+  setMsg('Rendering demo loop…');
+  renderDemo().then(function(buf){
+    var d = buf.getChannelData(0), mx = 0;
+    for (var i = 0; i < d.length; i++){ var v = Math.abs(d[i]); if (v > mx) mx = v; }
+    if (mx > 0){ var k = 0.7 / mx; for (var j = 0; j < d.length; j++) d[j] *= k; }
+    loadBuffer(buf, 'Demo Loop (built-in)');
+  }).catch(function(){ setMsg("Couldn't render the demo loop on this browser.", true); });
+});
+
 // ---------------- scheduler (lookahead) ----------------
 var LOOKAHEAD = 25;      // ms
 var SCHEDULE_AHEAD = 0.12; // s
@@ -840,7 +1221,10 @@ function swingDelay(step){
 
 function scheduleStep(step, time){
   var t = time + swingDelay(step);
-  tracks.forEach(function(tr){ if (tr.steps[step]) trigger(tr, t); });
+  tracks.forEach(function(tr){
+    if (!tr.steps[step]) return;
+    if (tr.type === 'sample') playChop(tr.steps[step], t); else trigger(tr, t);
+  });
   queue.push({step: step, time: t});
 }
 
@@ -954,7 +1338,10 @@ document.addEventListener('visibilitychange', function(){ if (document.hidden &&
 // expose for testing
 window.__bb = { get pattern(){ var p = {}; tracks.forEach(function(tr){ p[tr.core ? tr.type : tr.uid] = tr.steps; }); return p; },
   get tracks(){ return tracks.map(function(tr){ return {uid: tr.uid, type: tr.type, name: tr.name, variant: tr.variant, sound: variantName(tr), core: tr.core, steps: tr.steps.map(function(x, i){ return x ? i + 1 : 0; }).filter(Boolean)}; }); }, get bpm(){ return bpm; }, get swing(){ return swing; },
-  get playing(){ return playing; }, swingDelay: swingDelay };
+  get playing(){ return playing; }, swingDelay: swingDelay,
+  get sample(){ return {loaded: !!sample.buf, name: sample.name, n: sample.n, starts: sample.starts.slice(), selected: sample.selected,
+    pitch: sample.pitch, choke: sample.choke, chokes: sample.chokes, plays: sample.plays.slice(), duration: sample.buf ? sample.buf.duration : 0,
+    steps: sample.track ? sample.track.steps.slice() : null}; } };
 
 // ---------------- offline ----------------
 if ('serviceWorker' in navigator){
